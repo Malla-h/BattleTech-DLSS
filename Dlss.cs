@@ -126,6 +126,8 @@ namespace BTScale
         // Forget a previous failure so changed settings get another try (the failure may have been a bad combination).
         public static void Retry() { if (state == St.Failed) { state = St.Off; LastFailure = ""; } }
         static CommandBuffer cb;
+        internal static IntPtr EventFunc { get { return evalFn; } }
+        internal static int StructSize(int which) { return BTDLSS_StructSizes(which); }
 
         public static bool Ready { get { return Enabled && state == St.Ready; } }
 

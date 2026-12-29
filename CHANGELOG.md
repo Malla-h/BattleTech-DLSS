@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.5
+- Range arcs, objective regions, beams and similar projected lines no longer wobble or flicker where they cross trees, rocks and slopes. New menu
+  option "Steady range and region lines on trees and slopes" (`steadyOverlay`), on by default. Needs the new `BTDLSS.dll`.
+
 ## 0.9.4
 - DLSS and DLAA now also work between missions: the ship rooms, conversations and the ship exterior. The star map keeps the normal renderer.
 - "Hide the game UI" works between missions too.

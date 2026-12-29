@@ -1,7 +1,7 @@
 {
   "Name": "BTScale",
   "Enabled": true,
-  "Version": "0.9.4",
+  "Version": "0.9.5",
   "DLL": "BTScale.dll",
   "DLLEntryPoint": "BTScale.Main.Init",
   "Settings": {
@@ -12,6 +12,7 @@
     "dlss": true,
     "jitterTransparents": false,
     "fullResOutlines": true,
+    "steadyOverlay": true,
     "showStatus": true,
     "debug": false,
     "menuKey": "F11",

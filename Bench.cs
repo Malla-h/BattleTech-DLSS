@@ -11,7 +11,7 @@ namespace BTScale
     // same), which is why the DLSS GPU time is measured separately with timestamp queries.
     public class Bench : MonoBehaviour
     {
-        struct Step { public string name; public bool pipeline, dlss; public string quality, preset; }
+        struct Step { public string name; public bool pipeline, dlss; public string quality, preset; public int steady; }     // steady: 0 leave, 1 off, 2 on
 
         static Step Mode(string name, string quality, string preset = "K") { return new Step { name = name + " [" + preset + "]", pipeline = true, dlss = true, quality = quality, preset = preset }; }
 
@@ -28,6 +28,13 @@ namespace BTScale
             Mode("DLAA", "DLAA", "M"),
         };
 
+        // Cost of the steady overlay lines at the current settings. Alternating, so slow drift does not look like a difference.
+        static readonly Step[] SteadySteps =
+        {
+            new Step { name = "Steady lines off", pipeline = true, dlss = true, steady = 1 }, new Step { name = "Steady lines on", pipeline = true, dlss = true, steady = 2 },
+            new Step { name = "Steady lines off (2)", pipeline = true, dlss = true, steady = 1 }, new Step { name = "Steady lines on (2)", pipeline = true, dlss = true, steady = 2 },
+        };
+
         const float Settle = 3f, Sample = 8f, ReadyTimeout = 15f;
         static Bench instance;
         public static bool Running;
@@ -35,11 +42,11 @@ namespace BTScale
 
         void Awake() { instance = this; }
 
-        public static void Start()
+        public static void Start(bool steadyOnly = false)
         {
             if (Running || instance == null) return;
             if (!Scaler.InCombat) { Main.Log("BENCH: not in a mission, nothing to measure"); return; }
-            instance.StartCoroutine(instance.Run());
+            instance.StartCoroutine(instance.Run(steadyOnly ? SteadySteps : Steps));
         }
 
         void OnGUI()
@@ -47,12 +54,16 @@ namespace BTScale
             if (Running) GUI.Label(new Rect(10, 30, 1000, 24), status);
         }
 
-        IEnumerator Run()
+        IEnumerator Run(Step[] Steps)
         {
             Running = true;
             var s = Main.S;
             string q0 = s.quality, p0 = s.preset; bool pipeline0 = Scaler.Enabled, dlss0 = Dlss.Enabled, dlssSetting0 = s.dlss;
+            bool steady0 = s.steadyOverlay;
+            int vsync0 = QualitySettings.vSyncCount, cap0 = Application.targetFrameRate;
+            QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;      // a capped frame rate hides every difference
             var report = new StringBuilder();
+            Main.Log("BENCH vsync was " + vsync0 + ", frame cap was " + cap0 + ", mode " + s.quality + ", preset " + s.preset);
             Main.Log("BENCH start: " + SystemInfo.graphicsDeviceName + ", " + Screen.width + "x" + Screen.height + ", keep the camera still");
 
             for (int i = 0; i < Steps.Length; i++)
@@ -62,6 +73,7 @@ namespace BTScale
                 Dlss.Enabled = st.dlss; s.dlss = st.dlss;
                 if (st.quality != null) s.quality = st.quality;
                 if (st.preset != null) s.preset = st.preset;
+                if (st.steady != 0) s.steadyOverlay = st.steady == 2;
                 Main.ApplyToRuntime();
                 Dlss.Retry();
 
@@ -107,10 +119,12 @@ namespace BTScale
                 dlssMs = 0; n = 0; if (haveGpu) Dlss.AvgEvalMs(out dlssMs, out n);
                 string line = string.Format("{0,-34} avg {1,6:F1} fps  median {2,6:F2} ms  1% low {3,6:F1} fps  DLSS GPU {4}  VRAM {5}",
                     st.name, avgFps, p50, 1000f / p99, haveGpu ? dlssMs.ToString("F2") + " ms" : "   n/a", haveVram ? use + " MB" : "n/a");
+                if (st.steady != 0) line += "  steady lines: " + SteadyOverlay.State;
                 report.AppendLine(line);
                 Main.Log("BENCH " + line);
             }
 
+            s.steadyOverlay = steady0; QualitySettings.vSyncCount = vsync0; Application.targetFrameRate = cap0;
             Scaler.Enabled = pipeline0; Dlss.Enabled = dlss0; s.dlss = dlssSetting0; s.quality = q0; s.preset = p0;
             Main.ApplyToRuntime(); Dlss.Retry();
             Main.Log("BENCH summary (" + SystemInfo.graphicsDeviceName + ", " + Screen.width + "x" + Screen.height + "):\n" + report);

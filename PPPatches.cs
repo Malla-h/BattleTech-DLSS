@@ -149,6 +149,7 @@ namespace BTScale
 
                 var mv = Shader.GetGlobalTexture(Ids.MotionVectors) as RenderTexture;
                 var depth = Shader.GetGlobalTexture(Ids.DepthTexture) as RenderTexture;
+                SteadyOverlay.Verify(depth);
                 if (Capture.Armed) Capture.DumpMotion(mv, source.width);
                 if (!Dlss.Evaluate(source, depth, mv, destination, source.width, source.height))
                     Graphics.Blit(source, destination);      // inputs missing this frame: plain stretch

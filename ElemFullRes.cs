@@ -77,6 +77,13 @@ namespace BTScale
                     patched++;
                 }
             }
+            // The overlay decals read their property block here; SteadyOverlay adds its normals to it.
+            var getter = AccessTools.PropertyGetter(typeof(BTDecal), "DecalPropertyBlock");
+            var block = AccessTools.Method(typeof(SteadyOverlay), nameof(SteadyOverlay.BlockFor));
+            int blocks = 0;
+            foreach (var c in list)
+                if ((c.opcode == OpCodes.Callvirt || c.opcode == OpCodes.Call) && getter.Equals(c.operand)) { c.opcode = OpCodes.Call; c.operand = block; blocks++; }
+            if (blocks != 1) Main.Log("Element UI buffer transpiler: expected 1 property block read, found " + blocks);
             Main.Log("Element UI buffer transpiler: patched " + patched + " temporary target size(s)");
             return list;
         }
@@ -105,7 +112,6 @@ namespace BTScale
 
         static void Record(CommandBuffer cb, float w, float h)
         {
-            cb.Clear();
             cb.SetGlobalVector(Ids.ScreenParams, new Vector4(w, h, 1f + 1f / w, 1f + 1f / h));
             cb.SetGlobalVector(Ids.ScreenSize, new Vector4(w, h, 1f / w, 1f / h));
             cb.SetGlobalFloat(Ids.BTScreenWidth, w);
@@ -123,6 +129,9 @@ namespace BTScale
                 if (ui == null) { Detach(); return; }
                 if (before == null) { before = new CommandBuffer { name = "BTScale outline screen size" }; after = new CommandBuffer { name = "BTScale outline camera size" }; }
 
+                before.Clear();
+                after.Clear();
+                if (SteadyOverlay.Record(before, cam)) SteadyOverlay.Restore(after);
                 Record(before, Screen.width, Screen.height);
                 Record(after, cam.pixelWidth, cam.pixelHeight);
 

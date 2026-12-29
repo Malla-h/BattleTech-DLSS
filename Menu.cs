@@ -80,6 +80,7 @@ namespace BTScale
 
             GUILayout.Space(6);
             s.fullResOutlines = GUILayout.Toggle(s.fullResOutlines, "Full-resolution mech outlines, move cursor and mission boundary");
+            if (s.fullResOutlines) s.steadyOverlay = GUILayout.Toggle(s.steadyOverlay, "Steady range and region lines on trees and slopes  (" + SteadyOverlay.State + ")");
             Scaler.SkipUI = GUILayout.Toggle(Scaler.SkipUI, "Hide the game UI (for screenshots; close this menu to see the result)" + KeyHint(s.hideUiKey));
             s.showStatus = GUILayout.Toggle(s.showStatus, "Show the status text at the top left (resolution and DLSS state)");
 
@@ -91,6 +92,7 @@ namespace BTScale
             if (s.debug)
             {
                 GUILayout.Space(6);
+                if (GUILayout.Button("[debug] Measure steady lines off/on (45 s, keep the camera still)")) { show = false; Bench.Start(true); }
                 s.jitterTransparents = GUILayout.Toggle(s.jitterTransparents, "[debug] Jitter particles too (no visible gain seen; mech outlines wobble)");
                 GUILayout.Label("[debug] Outline calibration: close this menu, keep the camera still with a mech outline visible");
                 GUILayout.BeginHorizontal();

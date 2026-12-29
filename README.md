@@ -66,9 +66,10 @@ AMD FSR upscaling support is planned for a future version. There is no date, and
 
 ## Notes and known limitations
 - The main menu and the star map are not scaled; they keep the game's normal renderer.
-- Mission-boundary lines are rendered at output resolution (menu option, on by default) and composited after DLSS, so they can flicker slightly where
-  they cross depth edges (rocks, the treeline), as they do without DLSS. Jittering transparents (a debug setting) would make the mech outlines wobble,
-  so it is off by default.
+- Range arcs, objective regions and similar projected lines stay steady on slopes, trees and rocks ("Steady range and region lines" in the menu,
+  `steadyOverlay`, on by default). They are sharpest while the camera is still; while it moves, and on trees swaying in the wind, a little flicker
+  can remain at the edges. The option costs about 0.3 ms per frame on an RTX 5060 at 4K and can be switched off.
+- Jittering transparents (a debug setting) would make the mech outlines wobble, so it is off by default.
 - The fog is applied before DLSS and has no motion vectors of its own, so it can lag slightly during fast camera moves.
 - Particle resolution follows the game's own effects-quality setting.
 - If the game's own anti-aliasing option is off, DLSS does not run (the game's TAA path is what enables the jitter DLSS needs).

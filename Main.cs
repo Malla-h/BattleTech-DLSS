@@ -18,6 +18,7 @@ namespace BTScale
         public bool dlss = true;
         public bool jitterTransparents = false; // jitter transparents/VFX too: better for DLSS on particles, but mech outlines then wobble
         public bool fullResOutlines = true;     // render mech outlines / move cursor / mission boundary at output resolution
+        public bool steadyOverlay = true;       // project those lines onto steady output-resolution depth, so they do not flicker on trees and slopes
         public bool showStatus = true;          // the status text at the top left of the combat view (a "DLSS is unavailable" warning is always shown)
         public bool debug = false;             // developer tools: sign-flip keys, stage captures, screenshots, calibration
         // Hotkeys. Only the menu is bound by default: players use F1-F6, F8 and F9 for quick save/load and unit selection.
