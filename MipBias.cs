@@ -68,8 +68,10 @@ namespace BTScale
         static void Postfix()
         {
             var cam = Scaler.MainCam;
-            // Off (the game's own setting) keeps the mech outlines steady; on gives DLSS consistent jitter on particles.
-            if (Main.S.jitterTransparents && cam != null && Scaler.Active(cam) && Dlss.Ready) cam.useJitteredProjectionMatrixForTransparentRendering = true;
+            // In missions, off (the game's own setting) keeps the mech outlines steady; on gives DLSS consistent jitter on particles.
+            // Between missions there are no outlines, and the monitors and fake shadows are transparent surfaces lying on opaque ones:
+            // without the jitter DLSS cannot resolve them, and they flicker against the jittered depth of what is behind them.
+            if ((Main.S.jitterTransparents || Scaler.InSim) && cam != null && Scaler.Active(cam) && Dlss.Ready) cam.useJitteredProjectionMatrixForTransparentRendering = true;
         }
     }
 }

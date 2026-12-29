@@ -7,6 +7,7 @@ namespace BTScale
     public class Menu : MonoBehaviour
     {
         static readonly string[] MipNames = { "Full", "2/3", "1/3", "Off" };
+        static readonly string[] ShipNames = MakeShipNames();      // "Same", then every quality mode
         KeyCode key = KeyCode.F11;
         bool show;
         Rect win = new Rect(40, 60, 420, 10);
@@ -17,6 +18,14 @@ namespace BTScale
             // The menu is the way to reach every setting, so it always has a key: an unbound or unknown menuKey falls back to F11.
             var k = Main.ParseKey(Main.S.menuKey);
             if (k != KeyCode.None) key = k; else Main.S.menuKey = "F11";
+        }
+
+        static string[] MakeShipNames()
+        {
+            var n = new string[Main.QualityNames.Length + 1];
+            n[0] = "Same";
+            Main.QualityNames.CopyTo(n, 1);
+            return n;
         }
 
         float calibAt;
@@ -54,9 +63,15 @@ namespace BTScale
             if (dl != Dlss.Enabled) { Dlss.Enabled = dl; s.dlss = dl; Dlss.Retry(); }
 
             GUILayout.Space(6);
-            GUILayout.Label("Quality mode  -  renders at " + ResText(Main.QualityIndex) + ", outputs " + Screen.width + "x" + Screen.height);
+            GUILayout.Label("Quality in missions  -  renders at " + ResText(Main.QualityIndex) + ", outputs " + Screen.width + "x" + Screen.height);
             int qi = GUILayout.SelectionGrid(Main.QualityIndex, Main.QualityNames, 3);
             if (qi != Main.QualityIndex) { s.quality = Main.QualityNames[qi]; Main.ApplyToRuntime(); Dlss.Retry(); }
+
+            GUILayout.Space(6);
+            int si = Main.ShipQualityIndex;
+            GUILayout.Label("Quality between missions  -  renders at " + ResText(si >= 0 ? si : Main.QualityIndex));
+            int ns = GUILayout.SelectionGrid(si + 1, ShipNames, 4);
+            if (ns != si + 1) { s.shipQuality = ShipNames[ns]; Main.ApplyToRuntime(); Dlss.Retry(); }
 
             GUILayout.Space(6);
             GUILayout.Label("DLSS preset  (Default lets NVIDIA choose per mode)");

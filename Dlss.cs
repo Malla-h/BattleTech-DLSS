@@ -81,6 +81,9 @@ namespace BTScale
         // announce: a very large rotation in one frame, or a large move that is also implausibly fast.
         public static bool ResetPending;
         const float CutAngle = 30f, CutDistance = 40f, CutSpeed = 600f;
+        // Between missions the camera glides slowly inside small rooms, and conversations cut between angles without telling anyone.
+        const float SimCutAngle = 10f, SimCutDistance = 1f, SimCutSpeed = 100f, SimCutFov = 3f;
+        static float lastCamFov;
         static Vector3 lastCamPos; static Quaternion lastCamRot; static float lastCamTime = -1f;
         static int resetLogs;
 
@@ -88,6 +91,13 @@ namespace BTScale
         {
             ResetPending = true;
             if (resetLogs++ < 30) Main.Log("DLSS history reset requested: " + why);
+        }
+
+        // Another camera took over: its first position is not a movement, and the old history is worthless.
+        public static void CameraChanged()
+        {
+            lastCamTime = -1f;
+            RequestReset("camera changed");
         }
 
         static void NoteCamera(Camera cam)
@@ -99,10 +109,12 @@ namespace BTScale
                 float dt = Mathf.Max(now - lastCamTime, 1e-4f);
                 float dist = Vector3.Distance(t.position, lastCamPos);
                 float ang = Quaternion.Angle(t.rotation, lastCamRot);
-                if (ang > CutAngle) RequestReset("camera rotated " + ang.ToString("F0") + " degrees in one frame");
-                else if (dist > CutDistance && dist / dt > CutSpeed) RequestReset("camera moved " + dist.ToString("F0") + " units in " + (dt * 1000f).ToString("F0") + " ms");
+                bool sim = Scaler.InSim;
+                if (ang > (sim ? SimCutAngle : CutAngle)) RequestReset("camera rotated " + ang.ToString("F0") + " degrees in one frame");
+                else if (sim && Mathf.Abs(cam.fieldOfView - lastCamFov) > SimCutFov) RequestReset("camera zoom jumped");
+                else if (dist > (sim ? SimCutDistance : CutDistance) && dist / dt > (sim ? SimCutSpeed : CutSpeed)) RequestReset("camera moved " + dist.ToString("F0") + " units in " + (dt * 1000f).ToString("F0") + " ms");
             }
-            lastCamPos = t.position; lastCamRot = t.rotation; lastCamTime = now;
+            lastCamPos = t.position; lastCamRot = t.rotation; lastCamTime = now; lastCamFov = cam.fieldOfView;
         }
 
         static readonly int CreateSize = Marshal.SizeOf(typeof(CreateData)), EvalSize = Marshal.SizeOf(typeof(EvalData));

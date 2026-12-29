@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.4
+- DLSS and DLAA now also work between missions: the ship rooms, conversations and the ship exterior. The star map keeps the normal renderer.
+- "Hide the game UI" works between missions too.
+- New "Quality between missions" option (`shipQuality`), to use another mode there than in missions. The default follows the mission setting.
+- Depth of field now runs before DLSS, so the edges of characters in conversations are no longer blocky at lower resolutions.
+
 ## 0.9.3
 - New "Show the status text" option (menu checkbox and `showStatus` setting) to hide the text at the top left of the combat view. A warning is still
   shown there if DLSS cannot run.

@@ -17,7 +17,7 @@ namespace BTScale
     // 1440p (or lower) render with no anti-aliasing next to a DLSS-reconstructed scene. These patches render it at output resolution.
     public static class ElemFullRes
     {
-        public static bool Active { get { return Main.S.fullResOutlines && Scaler.Active(Scaler.MainCam); } }
+        public static bool Active { get { return Main.S.fullResOutlines && Scaler.InCombat && Scaler.Active(Scaler.MainCam); } }
         public static int Width() { return Active ? Screen.width : -1; }     // -1 is the game's "camera size"
         public static int Height() { return Active ? Screen.height : -1; }
     }

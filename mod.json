@@ -1,11 +1,12 @@
 {
   "Name": "BTScale",
   "Enabled": true,
-  "Version": "0.9.3",
+  "Version": "0.9.4",
   "DLL": "BTScale.dll",
   "DLLEntryPoint": "BTScale.Main.Init",
   "Settings": {
     "quality": "Quality",
+    "shipQuality": "Same",
     "preset": "K",
     "mipLevel": 0,
     "dlss": true,

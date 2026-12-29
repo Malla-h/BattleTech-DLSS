@@ -1,6 +1,6 @@
 # BTScale: DLSS for BattleTech
 
-Adds NVIDIA DLSS and DLAA to BattleTech's combat view. With DLSS the camera renders at a lower internal resolution and is upscaled to your
+Adds NVIDIA DLSS and DLAA to BattleTech, in missions and in the ship scenes between them. With DLSS the camera renders at a lower internal resolution and is upscaled to your
 screen resolution; with DLAA it renders at your full resolution and DLSS is used purely as anti-aliasing (higher quality, higher GPU cost). The HUD,
 tooltips and post-processing stay at full resolution. Requires [ModTek](https://github.com/BattletechModders/ModTek/releases), the community mod
 loader, because the mod uses Harmony 2 patches that the base game does not include.
@@ -49,8 +49,10 @@ setting, including both toggles, is in the menu. To bind a key, set it in `mod.j
 `"F7"` or `"Insert"`; `"None"` leaves it unbound. If `menuKey` is unbound or invalid it falls back to F11.
 
 Menu options:
-- **Quality mode**: DLAA (native resolution), Ultra Quality (77 %), Quality (66.7 %), Balanced (58 %), Performance (50 %),
+- **Quality in missions**: DLAA (native resolution), Ultra Quality (77 %), Quality (66.7 %), Balanced (58 %), Performance (50 %),
   Ultra Performance (33 %). Higher percentages look better and cost more GPU time.
+- **Quality between missions**: a separate mode for the ship rooms, conversations and ship exterior. **Same** (the default) follows the mission
+  setting. The star map always uses the normal renderer. Also `shipQuality` in `mod.json`.
 - **DLSS preset**: Default lets NVIDIA choose per mode. K is the transformer model and the default here. L and M are heavier.
 - **Texture sharpness bias**: compensates for texture blur at lower internal resolutions (Full, 2/3, 1/3, Off).
 - **Show the status text**: the line at the top left with the resolution and DLSS state. Untick it to hide it (a warning is still shown if DLSS cannot run). Also `showStatus` in `mod.json`.
@@ -63,7 +65,7 @@ Settings are stored in `BTScale.user.json` in the mod folder (it overrides `mod.
 AMD FSR upscaling support is planned for a future version. There is no date, and it is not part of the current release.
 
 ## Notes and known limitations
-- Only the combat camera is scaled. Menus, the star map and the mech bay are unchanged.
+- The main menu and the star map are not scaled; they keep the game's normal renderer.
 - Mission-boundary lines are rendered at output resolution (menu option, on by default) and composited after DLSS, so they can flicker slightly where
   they cross depth edges (rocks, the treeline), as they do without DLSS. Jittering transparents (a debug setting) would make the mech outlines wobble,
   so it is off by default.
@@ -75,7 +77,7 @@ AMD FSR upscaling support is planned for a future version. There is no date, and
   outline calibration). They are not needed for normal use.
 
 ## How it works (short)
-The combat camera renders into a low-resolution texture. Harmony patches route the post-processing chain through DLSS (which replaces
+The combat camera (or the ship camera between missions) renders into a low-resolution texture. Harmony patches route the post-processing chain through DLSS (which replaces
 the game's TAA step) so that bloom, tonemapping and the UI composite run at output resolution, redirect the final image to a full
 resolution target that a small present camera shows, and rescale mouse and world-to-screen conversions so picking and HUD placement stay
 correct. `BTDLSS.dll` is a small native plugin that talks to NGX on the render thread.

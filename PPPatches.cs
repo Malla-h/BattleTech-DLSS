@@ -35,10 +35,35 @@ namespace BTScale
         internal static bool WantOut;
         static readonly System.Reflection.FieldInfo TaaField = AccessTools.Field(typeof(PostProcessingBehaviour), "m_Taa");
         static bool flagsLogged;
+        static readonly System.Reflection.FieldInfo DofField = AccessTools.Field(typeof(PostProcessingBehaviour), "m_DepthOfField");
+        static Material dofMaterial;
+        static PostProcessingBehaviour dofOwner;            // stack whose depth of field we run ourselves this frame
+        static float dofFade;
+
+        // Depth of field runs before DLSS. The stack runs it afterwards, on the output-size image but with a focus mask made from the
+        // low-res depth, which leaves blocky, glowing outlines around whoever is in focus. Done first, DLSS smooths those edges as well.
+        // Returns a temporary the caller releases, or null when there is nothing to do.
+        internal static RenderTexture ApplyDof(RenderTexture color)
+        {
+            if (dofOwner == null) return null;
+            var dof = DofField.GetValue(dofOwner) as DepthOfFieldComponent;
+            if (dof == null) return null;
+            if (dofMaterial == null) dofMaterial = new Material(Shader.Find("Hidden/Post FX/Uber Shader")) { hideFlags = HideFlags.DontSave };
+            dofMaterial.shaderKeywords = null;
+            dofMaterial.SetTexture("_AutoExposure", GraphicsUtils.whiteTexture);
+            // No temporal smoothing of the mask: colour and depth carry the same jitter here, and DLSS does the smoothing.
+            dof.Prepare(color, dofMaterial, false, Vector2.zero, 0f, dofOwner.transform, dofOwner.dofTarget, dofFade);
+            var d = color.descriptor;
+            d.depthBufferBits = 0;
+            var rt = RenderTexture.GetTemporary(d);
+            Graphics.Blit(color, rt, dofMaterial, 0);
+            return rt;
+        }
 
         static void Prefix(PostProcessingBehaviour __instance, RenderTexture source, ref RenderTexture destination)
         {
             WantOut = false;
+            dofOwner = null;
             try
             {
                 var cam = __instance.GetComponent<Camera>();
@@ -56,6 +81,13 @@ namespace BTScale
                 destination = Dlss.MidRT;
                 Dlss.MidFrame = Time.frameCount;
                 WantOut = true;
+                var dof = DofField.GetValue(__instance) as DepthOfFieldComponent;
+                if (dof != null && dof.active && __instance.dofFade > 0f)
+                {
+                    dofOwner = __instance;
+                    dofFade = __instance.dofFade;
+                    __instance.dofFade = 0f;                // keeps the stack from doing it a second time; put back in the finalizer
+                }
             }
             catch (Exception e) { Main.Log("PP prefix failed: " + e); }
         }
@@ -63,6 +95,7 @@ namespace BTScale
         static Exception Finalizer(Exception __exception)
         {
             WantOut = false;
+            if (dofOwner != null) { dofOwner.dofFade = dofFade; dofOwner = null; }
             if (__exception != null) Main.Log("PostProcessingBehaviour.OnRenderImage threw: " + __exception);
             return __exception;
         }
@@ -92,14 +125,25 @@ namespace BTScale
         }
     }
 
+    // The star map is a flat picture sized from the main camera, and its clicks are read in that camera's pixels: no scaling while it is up.
+    [HarmonyPatch(typeof(BattleTech.StarmapRenderer), "Update")]
+    static class StarmapRenderer_Update
+    {
+        internal static int VisibleFrame = -1000;
+        static void Postfix(BattleTech.StarmapRenderer __instance) { if (__instance.StarmapVisible) VisibleFrame = Time.frameCount; }
+    }
+
     [HarmonyPatch(typeof(TaaComponent), "Render")]
     static class Taa_Render
     {
         static bool Prefix(RenderTexture source, RenderTexture destination)
         {
             if (destination == null || destination != Dlss.OutRT || !Dlss.Ready) return true;
+            RenderTexture focused = null;
             try
             {
+                focused = PP_OnRenderImage.ApplyDof(source);
+                if (focused != null) source = focused;
                 // Everything after this point works at output resolution; shaders reading the built-in screen size must agree.
                 Ids.SetScreenSizeGlobals(Screen.width, Screen.height);
 
@@ -114,6 +158,7 @@ namespace BTScale
                 Main.Log("DLSS evaluate path failed: " + e);
                 Graphics.Blit(source, destination);
             }
+            finally { if (focused != null) RenderTexture.ReleaseTemporary(focused); }
             return false;
         }
     }

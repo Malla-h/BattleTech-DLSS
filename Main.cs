@@ -12,6 +12,7 @@ namespace BTScale
     public class Settings
     {
         public string quality = "Quality";     // one of Main.QualityNames
+        public string shipQuality = "Same";    // the same, for the scenes between missions; "Same" follows quality
         public string preset = "K";            // one of Main.PresetNames
         public int mipLevel = 0;               // index into MipBias.Levels: 0 full, 1 two thirds, 2 a third, 3 off
         public bool dlss = true;
@@ -60,12 +61,16 @@ namespace BTScale
         {
             get { int i = Array.IndexOf(PresetNames, S.preset); return i < 0 ? 2 : i; }
         }
-        internal static float Ratio { get { return QualityRatio[QualityIndex]; } }
+        // -1 when the scenes between missions follow the mission setting.
+        internal static int ShipQualityIndex { get { return Array.IndexOf(QualityNames, S.shipQuality); } }
+        // The mode that applies to what is on screen right now.
+        internal static int ActiveQualityIndex { get { return Scaler.InSim && ShipQualityIndex >= 0 ? ShipQualityIndex : QualityIndex; } }
+        internal static float Ratio { get { return QualityRatio[ActiveQualityIndex]; } }
 
         internal static void ApplyToRuntime()
         {
             Dlss.Enabled = S.dlss;
-            Dlss.Quality = QualityNgx[QualityIndex];
+            Dlss.Quality = QualityNgx[ActiveQualityIndex];
             Dlss.Preset = PresetValue[PresetIndex];
             MipBias.SetLevel(S.mipLevel);
         }
@@ -137,7 +142,7 @@ namespace BTScale
         }
     }
 
-    // Owns the low-resolution target of the combat camera.
+    // Owns the low-resolution target of the camera being scaled: the combat camera, or one of the two cameras used between missions.
     public class Scaler : MonoBehaviour
     {
         internal static RenderTexture LowRT;
@@ -146,7 +151,8 @@ namespace BTScale
         internal static bool SkipUI;
 
         KeyCode key = KeyCode.None, dlssKey = KeyCode.None, hideUiKey = KeyCode.None;
-        static bool skipForced;                       // we set the game's skipUI flag; only then do we clear it again
+        // Renderers whose skipUI flag we set; only those get it cleared again (there are two cameras between missions).
+        static readonly System.Collections.Generic.HashSet<BTPostProcess> skipForced = new System.Collections.Generic.HashSet<BTPostProcess>();
         string status = "";
         Camera presentCam;
         int stableFrames, shotCount;
@@ -194,7 +200,7 @@ namespace BTScale
         // re-checked about once a second (the combat camera can gain components while a mission loads).
         static Camera mainCam;
         static int mainCamFrame = -1000;
-        static bool combatCam;
+        static bool combatCam, simCam;
         static BattleTech.Rendering.BTPostProcess cachedBtpp;
         static UnityEngine.PostProcessing.PostProcessingBehaviour cachedPpb;
 
@@ -202,19 +208,27 @@ namespace BTScale
         {
             get
             {
-                if (mainCam == null || !mainCam.isActiveAndEnabled || Time.frameCount - mainCamFrame > 60)
+                bool valid = mainCam != null && mainCam.isActiveAndEnabled;
+                if ((!valid && mainCamFrame != Time.frameCount) || Time.frameCount - mainCamFrame > 60)
                 {
                     mainCam = Camera.main;
+                    // Ship exterior, store and hiring hall: the game switches the room camera off and a second one on, with its own tag.
+                    if (mainCam == null)
+                    {
+                        var space = GameObject.FindGameObjectWithTag("SpaceCamera");
+                        mainCam = space != null ? space.GetComponent<Camera>() : null;
+                    }
                     mainCamFrame = Time.frameCount;
                     combatCam = FindCombat(mainCam);
-                    cachedBtpp = combatCam ? mainCam.GetComponent<BattleTech.Rendering.BTPostProcess>() : null;
+                    cachedBtpp = mainCam != null ? mainCam.GetComponent<BattleTech.Rendering.BTPostProcess>() : null;
+                    simCam = !combatCam && cachedBtpp != null && (cachedBtpp.simGame || cachedBtpp.isSpace) && !cachedBtpp.portraitCam;
                     cachedPpb = mainCam != null ? mainCam.GetComponent<UnityEngine.PostProcessing.PostProcessingBehaviour>() : null;
                 }
                 return mainCam;
             }
         }
 
-        // The combat camera is the main camera that carries RenderTrees. Menus and the sim game use other setups.
+        // The combat camera is the main camera that carries RenderTrees. The main menu uses another setup and is left alone.
         static bool FindCombat(Camera c)
         {
             if (c == null) return false;
@@ -225,6 +239,39 @@ namespace BTScale
 
         static bool IsCombatCamera(Camera c) { return c != null && c == MainCam && combatCam; }
         internal static bool InCombat { get { return IsCombatCamera(MainCam); } }
+        internal static bool InSim { get { return MainCam != null && simCam; } }
+
+        // Camera currently rendering into LowRT, and the post-processing stack that got our jitter function.
+        internal static Camera Attached;
+        static UnityEngine.PostProcessing.PostProcessingBehaviour jitteredPpb;
+
+        static void Detach()
+        {
+            if (jitteredPpb != null) jitteredPpb.jitteredMatrixFunc = null;
+            jitteredPpb = null;
+            if (Attached != null && LowRT != null && Attached.targetTexture == LowRT)
+            {
+                Attached.targetTexture = null;
+                Main.Log("Camera '" + Attached.name + "' restored to screen");
+            }
+            Attached = null;
+        }
+
+        // Between missions DLSS needs the game's post-processing stack with TAA on this camera (it takes over that step), and the game
+        // switches the stack off in some views. Returns null when the view can be scaled, otherwise why not.
+        static string SimBlocker(Camera cam)
+        {
+            if (cam.targetTexture != null && cam.targetTexture != LowRT) return "camera renders to a texture";
+            if (Time.frameCount - StarmapRenderer_Update.VisibleFrame < 3) return "star map";     // flat map, clicks are in camera pixels
+            var p = cachedPpb;
+            if (p == null) return "no post-processing stack";
+            if (!p.isActiveAndEnabled) return "post-processing stack switched off";
+            if (!p.useAntiAliasing) return "anti-aliasing is off in the game options";
+            var aa = p.profile != null ? p.profile.antialiasing : null;
+            if (aa == null || !aa.enabled || aa.settings.method != UnityEngine.PostProcessing.AntialiasingModel.Method.Taa) return "no TAA in this view's profile";
+            return null;
+        }
+        string lastSimNote = "";
 
         internal static bool Active(Camera c)
         {
@@ -267,36 +314,47 @@ namespace BTScale
             if (Main.S.debug) DebugKeys(ctrl);
 
             var cam = MainCam;
-            bool combat = combatCam;
+            bool combat = combatCam, sim = cam != null && simCam;
             var pp = cachedBtpp;
             bool loading = pp != null && pp.loadingCam;
-            // Wait for the combat camera to settle (and the loading screen to end) before redirecting its output.
-            if (combat && !loading) stableFrames++; else stableFrames = 0;
+            // Wait for the camera to settle (and the loading screen to end) before redirecting its output.
+            if ((combat || sim) && !loading) stableFrames++; else stableFrames = 0;
+            string blocker = sim ? SimBlocker(cam) : null;
+            if (sim && stableFrames > 30)
+            {
+                string simNote = "Between-missions camera '" + cam.name + "' depth " + cam.depth + ": " + (blocker ?? "scaled");
+                if (simNote != lastSimNote) { lastSimNote = simNote; Main.Log(simNote); }
+            }
             // If DLSS is on but cannot run (missing runtime file, unsupported setting...), show the normal renderer, not a blurry low-res stretch.
             dlssBroken = Dlss.Enabled && Dlss.Failed;
-            bool want = Enabled && stableFrames > 30 && !dlssBroken;
+            bool want = Enabled && stableFrames > 30 && !dlssBroken && blocker == null;
+            if (Attached != null && (!want || Attached != cam)) Detach();
             if (presentCam.enabled != want) presentCam.enabled = want;
+            // Always right after the camera it presents (see Awake); the cameras used between missions may have another depth.
+            if (want && presentCam.depth != cam.depth + 0.5f) presentCam.depth = cam.depth + 0.5f;
 
             // Our own jitter for DLSS; the game's stays untouched whenever DLSS is not running.
             // Hide UI (works with or without the render-scale pipeline). The flag is the game's own; write it only while we are the ones
             // holding it, so the game's own use of it (its debug fly camera) is never overwritten.
-            if (SkipUI) { if (pp != null && !pp.skipUI) pp.skipUI = true; skipForced = true; }
-            else if (skipForced) { if (pp != null) pp.skipUI = false; skipForced = false; }
+            if (SkipUI) { if (pp != null && !pp.skipUI) { pp.skipUI = true; skipForced.Add(pp); } }
+            else if (skipForced.Count > 0) { foreach (var f in skipForced) if (f != null) f.skipUI = false; skipForced.Clear(); }
 
             var ppb = cachedPpb;
             if (ppb != null)
             {
                 Func<Vector2, Matrix4x4> jf = (want && Dlss.Ready) ? (Func<Vector2, Matrix4x4>)Dlss.JitterMatrix : null;
                 if (ppb.jitteredMatrixFunc != jf) ppb.jitteredMatrixFunc = jf;
+                jitteredPpb = jf != null ? ppb : null;
             }
 
             if (want)
             {
+                Dlss.Quality = Main.QualityNgx[Main.ActiveQualityIndex];    // missions and the ship can use different modes
                 int w = Mathf.Max(64, Mathf.RoundToInt(Screen.width * Main.Ratio) & ~1);
                 int h = Mathf.Max(64, Mathf.RoundToInt(Screen.height * Main.Ratio) & ~1);
                 if (LowRT == null || LowRT.width != w || LowRT.height != h)
                 {
-                    if (cam.targetTexture == LowRT) cam.targetTexture = null;
+                    if (LowRT != null && cam.targetTexture == LowRT) cam.targetTexture = null;
                     if (LowRT != null) LowRT.Release();
                     LowRT = new RenderTexture(w, h, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
                     LowRT.name = "BTScale LowRT " + w + "x" + h;
@@ -306,6 +364,8 @@ namespace BTScale
                 if (cam.targetTexture != LowRT)
                 {
                     cam.targetTexture = LowRT;
+                    if (Attached != cam) Dlss.CameraChanged();
+                    Attached = cam;
                     Main.Log("Camera '" + cam.name + "' now renders to " + LowRT.name + " (pixel " + cam.pixelWidth + "x" + cam.pixelHeight + ")");
                 }
                 if (Time.unscaledTime >= nextStatusAt)     // building this string every frame allocates for nothing
@@ -316,15 +376,18 @@ namespace BTScale
             }
             else
             {
-                if (cam != null && LowRT != null && cam.targetTexture == LowRT)
-                {
-                    cam.targetTexture = null;
-                    Main.Log("Camera restored to screen");
-                }
-                status = !IsCombatCamera(cam) ? ""
+                status = (!combat && !sim) || (blocker != null && Enabled && !dlssBroken) ? ""
                     : dlssBroken ? "BTScale: DLSS is unavailable, so the normal renderer is used. Open the menu (" + Main.KeyLabel(Main.S.menuKey) + ") for details."
                     : "BTScale OFF (menu: " + Main.KeyLabel(Main.S.menuKey) + ")";
             }
+        }
+
+        // The game can swap cameras after our Update. The old camera then no longer renders, and presenting its last image would cover the new one.
+        void LateUpdate()
+        {
+            if (Attached == null || Attached.isActiveAndEnabled) return;
+            Detach();
+            presentCam.enabled = false;
         }
 
         void OnGUI()
@@ -375,7 +438,8 @@ namespace BTScale
 
                 // gameUIRT (mech outlines, move cursor) is camera-sized. The composite maps every UI texture assuming it is
                 // screen-sized, so hand it a stretched screen-sized copy for the duration of the pass.
-                var em = HBS.LazySingletonBehavior<ElementManager>.Instance;
+                // Combat only: there is no such overlay between missions.
+                var em = Scaler.InCombat ? HBS.LazySingletonBehavior<ElementManager>.Instance : null;
                 var elem = em != null ? em.gameUIRT : null;
                 if (elem != null && Calib.Left > 0) Calib.Sample(elem, fromDlss);
                 if (elem != null && (elem.width != Screen.width || elem.height != Screen.height))
@@ -426,7 +490,7 @@ namespace BTScale
     {
         static bool Prefix(ref bool __result)
         {
-            if (!Scaler.Enabled || Scaler.LowRT == null || Camera.main == null || Camera.main.targetTexture != Scaler.LowRT) return true;
+            if (Scaler.Attached == null) return true;
             int w = Screen.width, h = Screen.height;
             var rtField = AccessTools.Field(typeof(UICameraRenderer), "_mainUIRT");
             var rt = (RenderTexture)rtField.GetValue(null);
